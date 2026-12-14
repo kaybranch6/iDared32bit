@@ -1,0 +1,59 @@
+name: Build Unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust iOS target
+        run: |
+          rustup target add aarch64-apple-ios
+
+      - name: Install CMake
+        run: |
+          brew install cmake
+
+      - name: Create Local.xcconfig
+        run: |
+          cp Local.xcconfig.example Local.xcconfig
+
+      - name: Build unsigned iOS app
+        run: |
+          PROJECT_PATH=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          echo "Using Xcode project: $PROJECT_PATH"
+          xcodebuild \
+            -project "$PROJECT_PATH" \
+            -alltargets \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            SYMROOT="$PWD/build" \
+            build
+
+      - name: Package .app into unsigned .ipa
+        run: |
+          mkdir -p Payload
+          APP_PATH=$(find build -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: Could not find built .app bundle"
+            exit 1
+          fi
+          cp -R "$APP_PATH" Payload/
+          zip -r iDared32bit-unsigned.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDared32bit-unsigned-ipa
+          path: iDared32bit-unsigned.ipa
